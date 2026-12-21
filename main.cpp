@@ -23,10 +23,18 @@ struct compareNODE
     }
 };
 
-void countFreq(ifstream& F, map<unsigned char, int>& m)
+int countFreq(ifstream& F, map<unsigned char, int>& m)
 {
     char c;
-    while (F.get(c)) m[(unsigned char)c]++;
+    int Fsize = 0;
+
+    while (F.get(c))
+    {
+        m[(unsigned char)c]++;
+        Fsize++;
+    }
+
+    return Fsize;
 }
 
 NODE* buildTree(map<unsigned char, int>& m)
@@ -103,44 +111,126 @@ void genCodeMap
     }
 }
 
-// void printTree(NODE* root)
-// {
-//     if (root != nullptr)
-//     {
-//         printTree(root->left);
-//         printTree(root->right);
+void deleteTree(NODE* root)
+{
+    if (root != nullptr)
+    {
+        deleteTree(root->left);
+        deleteTree(root->right);
 
-//         cout << root->symb << " : " << root->freq << '\n';
-//     }
-// }
+        delete root;
+    }
+}
 
 int main()
 {
-    char file_name[] = "test1.txt";
-    
-    map<unsigned char, int> freq_map;
+    char file_name[] = "test3.txt";
+    int mode = 1;
+
+    if (mode == 1)
     {
-        ifstream F (file_name, ios::binary);
-        countFreq(F, freq_map);
-        F.close();
-    }
+        int Fsize = 0;
+        map<unsigned char, int> freq_map;
 
-    NODE* root = buildTree(freq_map);
-    map<unsigned char, vector<bool> > code_map;
-    vector<bool> code;
-
-    genCodeMap(root, code, code_map);
-
-    map<unsigned char, vector<bool> >::iterator ptrM;
-    for (ptrM = code_map.begin(); ptrM != code_map.end(); ptrM++)
-    {
-        cout << ptrM->first << " : ";
-        for (int i = 0; i < (ptrM->second).size(); i++)
         {
-            cout << (ptrM->second)[i] << ' ';
+            cout << "Counting frequencies...\n";
+            
+            ifstream F (file_name, ios::binary);
+            Fsize = countFreq(F, freq_map);
+            F.close();
         }
-        cout << '\n';
-    }
 
+        cout << "Building binary tree...\n";
+        
+        NODE* root = buildTree(freq_map);
+        map<unsigned char, vector<bool> > code_map;
+        vector<bool> code;
+
+        cout << "Building code map...\n";
+
+        genCodeMap(root, code, code_map);
+
+        int header_size = 0;
+        header_size += sizeof(int) + sizeof(unsigned char); // file_size + unique_bites
+        header_size += freq_map.size() * (sizeof(int) + sizeof(unsigned char)); // + freqMap_size
+
+        if (Fsize > header_size)
+        {    
+            ifstream inF (file_name, ios::binary);
+            ofstream ouF ("comp.bin", ios::app | ios::binary);
+
+            // creating header
+
+            ouF.put(Fsize >> 24);
+            ouF.put(Fsize >> 16);
+            ouF.put(Fsize >> 8);
+            ouF.put(Fsize);
+
+            unsigned char unique_count = freq_map.size() - 1;
+            ouF.put(unique_count);
+
+            map<unsigned char, int>::iterator ptrM;
+            for (ptrM = freq_map.begin(); ptrM != freq_map.end(); ptrM++)
+            {
+                ouF.put(ptrM->first);
+
+                ouF.put((ptrM->second) >> 24);
+                ouF.put((ptrM->second) >> 16);
+                ouF.put((ptrM->second) >> 8);
+                ouF.put(ptrM->second);
+            }
+
+            // encoding
+            
+            char char_in;
+            unsigned char buff = 0;
+            int bit_count = 0;
+
+            cout << "Encoding...\n";
+
+            while (inF.get(char_in))
+            {
+                unsigned char idx = char_in;
+                for (int i = 0; i < code_map[idx].size(); i++)
+                {
+                    buff = buff << 1;
+                    if (code_map[idx][i]) buff |= 1;
+                    bit_count++;
+
+                    if (bit_count == 8)
+                    {
+                        ouF.put(buff);
+                        buff = 0;
+                        bit_count = 0;
+                    }
+                }
+            }
+
+            if (bit_count > 0)
+            {
+                buff = buff << (8 - bit_count);
+                ouF.put(buff);
+            }
+
+            cout << "Deleting tree...\n";
+
+            deleteTree(root);
+
+            inF.close();
+            ouF.close();
+
+            cout << "Done\n";
+        }
+        else
+        {
+            deleteTree(root);
+            cout << "Header is bigger than file\n";
+        }
+    }
+    else
+    {
+        //TODO: Decoding
+        cout << "Decoding is not implemented yet\n";
+    }
     return 0;
 }
