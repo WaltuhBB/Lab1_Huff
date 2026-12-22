@@ -68,6 +68,7 @@ NODE* buildTree(map<unsigned char, int>& m)
         pq.pop();
 
         nnode->freq = tmp1->freq + tmp2->freq;
+        nnode->symb = 0;
         nnode->left = tmp1;
         nnode->right = tmp2;
 
@@ -124,7 +125,7 @@ void deleteTree(NODE* root)
 
 int main()
 {
-    char file_name[] = "test3.txt";
+    char file_name[] = "test3.txt"; //comp.bin
     int mode = 1;
 
     if (mode == 1)
@@ -157,7 +158,7 @@ int main()
         if (Fsize > header_size)
         {    
             ifstream inF (file_name, ios::binary);
-            ofstream ouF ("comp.bin", ios::app | ios::binary);
+            ofstream ouF ("comp.bin", ios::binary);
 
             // creating header
 
@@ -229,8 +230,107 @@ int main()
     }
     else
     {
-        //TODO: Decoding
-        cout << "Decoding is not implemented yet\n";
+        ifstream inF(file_name, ios::binary);
+        ofstream ouF("decomp.txt", ios::binary);
+
+        char char_in = 0;
+
+        int Fsize = 0;
+        int unique;
+
+        cout << "Reading header...\n";
+        
+        inF.get(char_in);
+        Fsize |= (unsigned char)char_in << 24;
+        inF.get(char_in);
+        Fsize |= (unsigned char)char_in << 16;
+        inF.get(char_in);
+        Fsize |= (unsigned char)char_in << 8;
+        inF.get(char_in);
+        Fsize |= (unsigned char)char_in;
+        
+        inF.get(char_in);
+        unique = (unsigned char)char_in + 1;
+
+        if (Fsize > 0 && ((unique >= 1) && (unique <= 256)))
+        {
+            int SizeCheck = 0;
+            
+            map<unsigned char, int> freq_map;
+            for (int i = 0; i < unique; i++)
+            {
+                char c;
+                int freq;
+
+                inF.get(c);
+                freq_map[(unsigned char)c] = 0;
+                
+                inF.get(char_in);
+                freq_map[(unsigned char)c] |= (unsigned char)char_in << 24;
+                inF.get(char_in);
+                freq_map[(unsigned char)c] |= (unsigned char)char_in << 16;
+                inF.get(char_in);
+                freq_map[(unsigned char)c] |= (unsigned char)char_in << 8;
+                inF.get(char_in);
+                freq_map[(unsigned char)c] |= (unsigned char)char_in;
+
+                SizeCheck += freq_map[(unsigned char)c];
+            }
+
+            if (Fsize == SizeCheck)
+            {
+                cout << "Building binary tree...\n";
+
+                NODE* root = buildTree(freq_map);
+
+                cout << "Decoding...\n";
+
+                if (root->left == nullptr && root->right == nullptr)
+                {
+                    for (int i = 0; i < Fsize; i++) ouF.put(root->symb);
+                }
+                else
+                {
+                    NODE* current = root;
+                    int decoded_count = 0;
+                    unsigned char buff = 0;
+                    int bit_count = 8;
+                    
+                    while (decoded_count < Fsize)
+                    {
+                        if (bit_count == 8)
+                        {
+                            if (!inF.get(char_in)) break;
+                            buff = (unsigned char)char_in;
+                            bit_count = 0;
+                        }
+
+                        int bit = (buff >> (7 - bit_count)) & 1;
+                        bit_count++;
+
+                        if (bit == 0) current = current->left;
+                        else current = current->right;
+
+                        if (current->left == nullptr && current->right == nullptr)
+                        {
+                            ouF.put((char)current->symb);
+                            decoded_count++;
+                            current = root;
+                        }
+                    }
+                }
+
+                cout << "Deleting tree...\n";
+
+                deleteTree(root);
+            }
+            else cout << "Incorrect header\n";
+        }
+        else cout << "Incorrect header\n";
+
+        inF.close();
+        ouF.close();
     }
+    
     return 0;
 }
